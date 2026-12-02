@@ -47,10 +47,14 @@ export function PostsFeed({ initialPosts, initialNextCursor, currentUserId, mome
 
   // When the server re-renders (e.g. after router.refresh()), sync local state back
   // to the fresh first page so newly created / deleted posts are reflected.
-  useEffect(() => {
+  // Adjusting state during render (rather than in an effect) avoids an extra
+  // render pass: https://react.dev/learn/you-might-not-need-an-effect
+  const [syncedFrom, setSyncedFrom] = useState({ initialPosts, initialNextCursor })
+  if (syncedFrom.initialPosts !== initialPosts || syncedFrom.initialNextCursor !== initialNextCursor) {
+    setSyncedFrom({ initialPosts, initialNextCursor })
     setPosts(initialPosts)
     setNextCursor(initialNextCursor)
-  }, [initialPosts, initialNextCursor])
+  }
 
   useEffect(() => {
     // Flatten all loaded post media in chronological order and attach per-item author

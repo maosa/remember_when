@@ -113,10 +113,14 @@ export function MediaViewer({
     hideTimerRef.current = setTimeout(() => setControlsVisible(false), 2000)
   }, [])
 
+  // Start the initial auto-hide countdown on mount. Controls already start visible
+  // (useState(true)), so no setState is needed here — only the timer.
   useEffect(() => {
-    resetHideTimer()
+    if (!isTouchRef.current) {
+      hideTimerRef.current = setTimeout(() => setControlsVisible(false), 2000)
+    }
     return () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current) }
-  }, [resetHideTimer])
+  }, [])
 
   // ── Wheel zoom (must be non-passive to preventDefault) ──────────────────
   useEffect(() => {

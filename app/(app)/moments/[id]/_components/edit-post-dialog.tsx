@@ -59,8 +59,12 @@ export function EditPostDialog({ post, open, onOpenChange, onSaved }: Props) {
   // Always reflect the latest saved post. Using a ref avoids a stale closure:
   // by the time the dialog opens again the parent has re-rendered with the new
   // post prop, so postRef.current is up-to-date when the effect runs.
+  // The ref is updated in an effect (not during render); it's declared before the
+  // open effect below, so effects run in order and the open effect sees the new post.
   const postRef = useRef(post)
-  postRef.current = post
+  useEffect(() => {
+    postRef.current = post
+  })
 
   useEffect(() => {
     if (open) {
