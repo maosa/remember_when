@@ -12,6 +12,23 @@ interface RateLimitOptions {
   windowMs: number
 }
 
+const IP_PATTERN = /^[0-9A-Fa-f.:]{1,45}$/
+
+/**
+ * Extracts the client IP from request headers for use as a rate-limit key.
+ *
+ * Vercel overwrites `x-forwarded-for`, so it's trustworthy in production, but we
+ * still only accept values shaped like an IPv4/IPv6 address. Anything else falls
+ * back to "unknown" so raw header input never reaches the rate-limit SDK.
+ */
+export function clientIpFromHeaders(headers: Headers): string {
+  const candidate =
+    headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    headers.get('x-real-ip')?.trim() ||
+    ''
+  return IP_PATTERN.test(candidate) ? candidate : 'unknown'
+}
+
 /**
  * Simple in-memory rate limiter keyed on an arbitrary identifier (e.g. an IP address).
  * Returns `allowed: false` once the limit is exceeded within the current window.
