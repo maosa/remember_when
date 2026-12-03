@@ -70,8 +70,8 @@ create policy "post-media post author insert"
     and exists (
       select 1
       from   public.posts p
-      where  p.id::text        = split_part(name, '/', 2)
-        and  p.moment_id::text = split_part(name, '/', 1)
+      where  p.id::text        = split_part(objects.name, '/', 2)
+        and  p.moment_id::text = split_part(objects.name, '/', 1)
         and  p.author_id       = auth.uid()
     )
   );
