@@ -19,6 +19,7 @@ import {
   validateUploadPaths,
   type ExpiryOption,
 } from '@/lib/moments/authz'
+import { purgeMomentFiles, purgePostFiles, purgePostMediaPaths } from '@/lib/moments/purge'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -648,6 +649,9 @@ export async function deleteMoment(momentId: string): Promise<{ error?: string }
 
   if (error) return { error: error.message }
 
+  // Rows cascade; Storage doesn't. Remove the moment's post files and cover.
+  await purgeMomentFiles(admin, momentId)
+
   // Notify former members (moment no longer exists so we store name in metadata)
   const recipientIds = (members ?? [])
     .map((m) => m.user_id as string)
@@ -944,20 +948,19 @@ export async function setCoverPhotoFromPath(momentId: string, storagePath: strin
 
   const admin = createAdminClient()
 
-  // Validate that storagePath is an actual, non-deleted photo that belongs to a
+  // Validate that storagePath is an actual photo that belongs to a
   // post in this specific moment.  Without this check an editor could set the
   // cover to any storage path they know of — including photos from a different
   // moment or an arbitrary object in another user's bucket.
   //
   // Two explicit lookups rather than a join filter so the intent is unambiguous:
-  //   1. Confirm the media item exists, is a photo, and has not been soft-deleted.
-  //   2. Confirm its parent post belongs to *this* moment and is also not deleted.
+  //   1. Confirm the media item exists and is a photo.
+  //   2. Confirm its parent post belongs to *this* moment.
   const { data: mediaRow } = await admin
     .from('post_media')
     .select('id, post_id')
     .eq('storage_url', storagePath)
     .eq('media_type', 'photo')
-    .is('deleted_at', null)
     .maybeSingle()
 
   if (!mediaRow) return { error: 'Photo not found in this moment.' }
@@ -967,7 +970,6 @@ export async function setCoverPhotoFromPath(momentId: string, storagePath: strin
     .select('id')
     .eq('id', mediaRow.post_id)
     .eq('moment_id', momentId)
-    .is('deleted_at', null)
     .maybeSingle()
 
   if (!owningPost) return { error: 'Photo not found in this moment.' }
@@ -998,15 +1000,14 @@ export async function fetchMomentPhotos(
   // Fetch photos for this specific moment (filter in DB, not in JS)
   const { data: posts } = await admin
     .from('posts')
-    .select(`id, post_media(media_type, storage_url, deleted_at)`)
+    .select(`id, post_media(media_type, storage_url)`)
     .eq('moment_id', momentId)
-    .is('deleted_at', null)
 
   const storagePaths: string[] = []
   for (const post of posts ?? []) {
-    const media = post.post_media as unknown as Array<{ media_type: string; storage_url: string; deleted_at: string | null }>
+    const media = post.post_media as unknown as Array<{ media_type: string; storage_url: string }>
     for (const m of media) {
-      if (!m.deleted_at && m.storage_url && m.media_type === 'photo') storagePaths.push(m.storage_url)
+      if (m.storage_url && m.media_type === 'photo') storagePaths.push(m.storage_url)
     }
   }
 
@@ -1078,10 +1079,9 @@ export async function fetchPosts(
     .select(`
       id, moment_id, author_id, content, created_at, edited_at,
       author:users!posts_author_id_fkey(id, first_name, last_name, profile_photo_url),
-      post_media(id, media_type, storage_url, width, height, deleted_at)
+      post_media(id, media_type, storage_url, width, height)
     `)
     .eq('moment_id', momentId)
-    .is('deleted_at', null)
 
   if (cursor) query = query.gt('created_at', cursor)
 
@@ -1098,9 +1098,9 @@ export async function fetchPosts(
   // Collect all media storage paths for batch signing
   const allStoragePaths: string[] = []
   for (const row of rows) {
-    const media = row.post_media as unknown as Array<{ storage_url: string; deleted_at: string | null }>
+    const media = row.post_media as unknown as Array<{ storage_url: string }>
     for (const m of media) {
-      if (!m.deleted_at && m.storage_url) allStoragePaths.push(m.storage_url)
+      if (m.storage_url) allStoragePaths.push(m.storage_url)
     }
   }
   const signed = await signStoragePaths(allStoragePaths)
@@ -1110,8 +1110,8 @@ export async function fetchPosts(
       id: string; first_name: string; last_name: string; profile_photo_url: string | null
     }
     const media = (row.post_media as unknown as Array<{
-      id: string; media_type: string; storage_url: string; width: number | null; height: number | null; deleted_at: string | null
-    }>).filter((m) => !m.deleted_at).map((m) => ({
+      id: string; media_type: string; storage_url: string; width: number | null; height: number | null
+    }>).map((m) => ({
       id: m.id,
       mediaType: m.media_type as 'photo' | 'video' | 'audio',
       storageUrl: signed.get(m.storage_url) ?? m.storage_url,
@@ -1193,8 +1193,10 @@ export async function createPost(momentId: string, formData: FormData): Promise<
 
     const firstFailure = uploadResults.find((r): r is Extract<UploadResult, { ok: false }> => !r.ok)
     if (firstFailure) {
-      // Best-effort cleanup: soft-delete the post so it doesn't appear as empty
-      await admin.from('posts').update({ deleted_at: new Date().toISOString() }).eq('id', post.id)
+      // Best-effort cleanup: delete the post (and any files that did upload)
+      // so it doesn't appear as empty
+      await admin.from('posts').delete().eq('id', post.id)
+      await purgePostFiles(admin, [{ id: post.id, moment_id: momentId }])
       return { error: `Upload failed: ${firstFailure.message}` }
     }
 
@@ -1312,8 +1314,8 @@ export async function preparePostUpload(
 
   const firstUrlFailure = urlResults.find((r) => r.error || !r.data)
   if (firstUrlFailure) {
-    // Best-effort cleanup: soft-delete the post so it doesn't appear as empty
-    await admin.from('posts').update({ deleted_at: new Date().toISOString() }).eq('id', post.id)
+    // Best-effort cleanup: delete the post so it doesn't appear as empty
+    await admin.from('posts').delete().eq('id', post.id)
     return { error: firstUrlFailure.error?.message ?? 'Failed to generate upload URL.' }
   }
 
@@ -1356,7 +1358,6 @@ export async function finalizePostUpload(
     .from('posts')
     .select('author_id, moment_id')
     .eq('id', postId)
-    .is('deleted_at', null)
     .single()
 
   if (!post || post.author_id !== user.id || post.moment_id !== momentId) {
@@ -1470,7 +1471,7 @@ export async function deletePost(postId: string, momentId: string): Promise<{ er
   const admin = createAdminClient()
 
   const [{ data: post }, { data: moment }] = await Promise.all([
-    admin.from('posts').select('author_id, moment_id').eq('id', postId).is('deleted_at', null).single(),
+    admin.from('posts').select('author_id, moment_id').eq('id', postId).single(),
     admin.from('moments').select('owner_id').eq('id', momentId).single(),
   ])
 
@@ -1494,12 +1495,13 @@ export async function deletePost(postId: string, momentId: string): Promise<{ er
     return { error: 'You do not have permission to delete this post.' }
   }
 
-  const { error } = await admin
-    .from('posts')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', postId)
+  // Deletion is permanent: the row goes (post_media and notification rows
+  // cascade), then its files.
+  const { error } = await admin.from('posts').delete().eq('id', postId)
 
   if (error) return { error: error.message }
+
+  await purgePostFiles(admin, [{ id: postId, moment_id: momentId }])
 
   // No revalidatePath here — the client handles optimistic removal via setDeleted(true).
   // Calling revalidatePath inside a useTransition-wrapped server action races with
@@ -1527,7 +1529,6 @@ export async function prepareEditUpload(
     .from('posts')
     .select('author_id, moment_id')
     .eq('id', postId)
-    .is('deleted_at', null)
     .single()
 
   if (!post || post.moment_id !== momentId) return { error: 'Post not found.' }
@@ -1564,7 +1565,7 @@ export async function prepareEditUpload(
 
 /**
  * Phase 2 of the edit-post upload flow (also handles text-only edits).
- * Soft-deletes removed media, inserts new post_media rows for already-uploaded
+ * Deletes removed media (rows and files), inserts new post_media rows for already-uploaded
  * files, updates post content, and returns the refreshed PostWithMedia.
  */
 export async function editPost(
@@ -1583,7 +1584,6 @@ export async function editPost(
     .from('posts')
     .select('author_id, moment_id')
     .eq('id', postId)
-    .is('deleted_at', null)
     .single()
 
   if (!post || post.moment_id !== momentId) return { error: 'Post not found.' }
@@ -1596,7 +1596,6 @@ export async function editPost(
     .from('post_media')
     .select('id')
     .eq('post_id', postId)
-    .is('deleted_at', null)
 
   const remainingCount = ((existingMedia ?? []).length - removeMediaIds.length) + newMediaPaths.length
 
@@ -1604,34 +1603,23 @@ export async function editPost(
     return { error: 'A post must have text or at least one media file.' }
   }
 
-  // Soft-delete removed media items and best-effort remove from Storage
+  // Delete removed media items and their Storage objects
   if (removeMediaIds.length > 0) {
     const { data: toRemove } = await admin
       .from('post_media')
-      .select('id, storage_url')
+      .delete()
       .in('id', removeMediaIds)
       .eq('post_id', postId)
+      .select('storage_url')
 
-    if (toRemove && toRemove.length > 0) {
-      await admin
-        .from('post_media')
-        .update({ deleted_at: new Date().toISOString() })
-        .in('id', removeMediaIds)
-        .eq('post_id', postId)
-
-      const objectPaths = toRemove
-        .map((row) =>
-          row.storage_url.startsWith('post-media/')
-            ? row.storage_url.slice('post-media/'.length)
-            : null
-        )
-        .filter(Boolean) as string[]
-      if (objectPaths.length > 0) {
-        await admin.storage.from('post-media').remove(objectPaths).catch((err: unknown) => {
-          console.error('[editPost] Storage cleanup failed:', err)
-        })
-      }
-    }
+    const objectPaths = (toRemove ?? [])
+      .map((row) =>
+        row.storage_url.startsWith('post-media/')
+          ? row.storage_url.slice('post-media/'.length)
+          : null
+      )
+      .filter(Boolean) as string[]
+    await purgePostMediaPaths(admin, objectPaths)
   }
 
   // Insert post_media rows for new files (already uploaded to Storage by the client)
@@ -1666,15 +1654,15 @@ export async function editPost(
     .select(`
       id, moment_id, author_id, content, created_at, edited_at,
       author:users!posts_author_id_fkey(id, first_name, last_name, profile_photo_url),
-      post_media(id, media_type, storage_url, width, height, deleted_at)
+      post_media(id, media_type, storage_url, width, height)
     `)
     .eq('id', postId)
     .single()
 
   if (!updatedRow) return {}
 
-  const mediaPaths = (updatedRow.post_media as unknown as Array<{ storage_url: string; deleted_at: string | null }>)
-    .filter((m) => !m.deleted_at && m.storage_url)
+  const mediaPaths = (updatedRow.post_media as unknown as Array<{ storage_url: string }>)
+    .filter((m) => m.storage_url)
     .map((m) => m.storage_url)
   const signed = await signStoragePaths(mediaPaths)
 
@@ -1692,8 +1680,8 @@ export async function editPost(
     createdAt: updatedRow.created_at,
     editedAt: (updatedRow as unknown as { edited_at: string | null }).edited_at ?? null,
     media: (updatedRow.post_media as unknown as Array<{
-      id: string; media_type: string; storage_url: string; width: number | null; height: number | null; deleted_at: string | null
-    }>).filter((m) => !m.deleted_at).map((m) => ({
+      id: string; media_type: string; storage_url: string; width: number | null; height: number | null
+    }>).map((m) => ({
       id: m.id,
       mediaType: m.media_type as 'photo' | 'video' | 'audio',
       storageUrl: signed.get(m.storage_url) ?? m.storage_url,
@@ -1866,12 +1854,13 @@ export async function leaveMoment(
   if (!membership) return { error: 'You are not a member of this moment.' }
 
   if (deletePosts) {
-    await admin
+    const { data: myPosts } = await admin
       .from('posts')
-      .update({ deleted_at: new Date().toISOString() })
+      .delete()
       .eq('moment_id', momentId)
       .eq('author_id', user.id)
-      .is('deleted_at', null)
+      .select('id, moment_id')
+    await purgePostFiles(admin, myPosts ?? [])
   }
 
   const { error } = await admin.from('moment_members').delete().eq('id', membership.id)

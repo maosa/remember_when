@@ -170,7 +170,7 @@ export function EditPostDialog({ post, open, onOpenChange, onSaved }: Props) {
         return
       }
 
-      // Phase 3: finalize edit (soft-delete removed, insert new media rows, update content)
+      // Phase 3: finalize edit (delete removed media, insert new media rows, update content)
       startTransition(async () => {
         const res = await editPost(
           post.id,

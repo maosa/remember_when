@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { validateAvatarMimeType, safeExt, MAX_AVATAR_BYTES, ALLOWED_AVATAR_TYPES } from '@/lib/upload'
 import { isValidEmail } from '@/lib/validation'
 import { logAuditEvent } from '@/lib/audit'
+import { purgeAvatarFiles, purgeMomentFiles, purgePostFiles } from '@/lib/moments/purge'
 import { layoutProfileTag } from '@/lib/cached-queries'
 import { isThemeSlug } from '@/lib/themes'
 
@@ -269,14 +270,29 @@ export async function deleteAccount(): Promise<{ error?: string } | void> {
     }
   }
 
+  const admin = createAdminClient()
+
+  // The users-row delete cascades to every post the user wrote and every moment
+  // they own, but Storage has no cascade. Note which folders are theirs now,
+  // while the rows still exist, and remove the files once the rows are gone.
+  const [{ data: myPosts }, { data: myMoments }] = await Promise.all([
+    admin.from('posts').select('id, moment_id').eq('author_id', user.id),
+    admin.from('moments').select('id').eq('owner_id', user.id),
+  ])
+
   // Audit log before deletion so user_id is still valid
   await logAuditEvent(user.id, 'account_deleted')
 
   await supabase.from('users').delete().eq('id', user.id)
   await supabase.auth.signOut()
 
-  const admin = createAdminClient()
   await admin.auth.admin.deleteUser(user.id)
+
+  await Promise.all([
+    purgePostFiles(admin, myPosts ?? []),
+    ...(myMoments ?? []).map((m) => purgeMomentFiles(admin, m.id)),
+    purgeAvatarFiles(admin, user.id),
+  ])
 
   redirect('/login')
 }

@@ -553,7 +553,6 @@ export type Database = {
       post_media: {
         Row: {
           created_at: string
-          deleted_at: string | null
           height: number | null
           id: string
           media_type: Database["public"]["Enums"]["media_type"]
@@ -563,7 +562,6 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          deleted_at?: string | null
           height?: number | null
           id?: string
           media_type: Database["public"]["Enums"]["media_type"]
@@ -573,7 +571,6 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          deleted_at?: string | null
           height?: number | null
           id?: string
           media_type?: Database["public"]["Enums"]["media_type"]
@@ -596,7 +593,6 @@ export type Database = {
           author_id: string
           content: string | null
           created_at: string
-          deleted_at: string | null
           edited_at: string | null
           id: string
           moment_id: string
@@ -605,7 +601,6 @@ export type Database = {
           author_id: string
           content?: string | null
           created_at?: string
-          deleted_at?: string | null
           edited_at?: string | null
           id?: string
           moment_id: string
@@ -614,7 +609,6 @@ export type Database = {
           author_id?: string
           content?: string | null
           created_at?: string
-          deleted_at?: string | null
           edited_at?: string | null
           id?: string
           moment_id?: string
