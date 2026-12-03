@@ -1047,7 +1047,9 @@ export type PostMedia = PhotoMedia | VideoMedia | AudioMedia
 export type PostWithMedia = {
   id: string
   momentId: string
-  authorId: string
+  /** null when the author deleted their account and chose to leave the entry
+   *  for the group. Such entries show as "Former member" and nobody can edit them. */
+  authorId: string | null
   authorFirstName: string
   authorLastName: string
   authorPhotoUrl: string | null
@@ -1055,6 +1057,18 @@ export type PostWithMedia = {
   createdAt: string
   editedAt: string | null
   media: PostMedia[]
+}
+
+type PostAuthorRow = { first_name: string; last_name: string; profile_photo_url: string | null } | null
+
+/** Display fields for a post's author; a detached post shows as "Former member". */
+function authorFields(author: PostAuthorRow) {
+  if (!author) return { authorFirstName: 'Former', authorLastName: 'member', authorPhotoUrl: null }
+  return {
+    authorFirstName: author.first_name,
+    authorLastName: author.last_name,
+    authorPhotoUrl: author.profile_photo_url,
+  }
 }
 
 export async function fetchPosts(
@@ -1106,9 +1120,6 @@ export async function fetchPosts(
   const signed = await signStoragePaths(allStoragePaths)
 
   const posts = rows.map((row) => {
-    const author = row.author as unknown as {
-      id: string; first_name: string; last_name: string; profile_photo_url: string | null
-    }
     const media = (row.post_media as unknown as Array<{
       id: string; media_type: string; storage_url: string; width: number | null; height: number | null
     }>).map((m) => ({
@@ -1124,9 +1135,7 @@ export async function fetchPosts(
       id: row.id,
       momentId: row.moment_id,
       authorId: row.author_id,
-      authorFirstName: author.first_name,
-      authorLastName: author.last_name,
-      authorPhotoUrl: author.profile_photo_url,
+      ...authorFields(row.author as unknown as PostAuthorRow),
       content: row.content ?? null,
       createdAt: row.created_at,
       editedAt: (row as unknown as { edited_at: string | null }).edited_at ?? null,
@@ -1666,16 +1675,11 @@ export async function editPost(
     .map((m) => m.storage_url)
   const signed = await signStoragePaths(mediaPaths)
 
-  const author = updatedRow.author as unknown as {
-    id: string; first_name: string; last_name: string; profile_photo_url: string | null
-  }
   const updatedPost: PostWithMedia = {
     id: updatedRow.id,
     momentId: updatedRow.moment_id,
     authorId: updatedRow.author_id,
-    authorFirstName: author.first_name,
-    authorLastName: author.last_name,
-    authorPhotoUrl: author.profile_photo_url,
+    ...authorFields(updatedRow.author as unknown as PostAuthorRow),
     content: updatedRow.content ?? null,
     createdAt: updatedRow.created_at,
     editedAt: (updatedRow as unknown as { edited_at: string | null }).edited_at ?? null,

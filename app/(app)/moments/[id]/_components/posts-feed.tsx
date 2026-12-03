@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowDownUp, BookOpen, Loader2, Plus } from 'lucide-react'
+import { ArrowDownUp, BookOpen, Loader2, Plus, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
@@ -26,6 +26,9 @@ interface Props {
 }
 
 type SortOrder = 'asc' | 'desc'
+
+// Filter key grouping every entry whose author deleted their account.
+const FORMER_MEMBER_KEY = 'former-member'
 
 interface Author {
   id: string
@@ -91,9 +94,10 @@ export function PostsFeed({ initialPosts, initialNextCursor, currentUserId, mome
   const authors = useMemo<Author[]>(() => {
     const seen = new Map<string, Author>()
     for (const p of posts) {
-      if (!seen.has(p.authorId)) {
-        seen.set(p.authorId, {
-          id: p.authorId,
+      const key = p.authorId ?? FORMER_MEMBER_KEY
+      if (!seen.has(key)) {
+        seen.set(key, {
+          id: key,
           firstName: p.authorFirstName,
           lastName: p.authorLastName,
           photoUrl: p.authorPhotoUrl,
@@ -105,7 +109,7 @@ export function PostsFeed({ initialPosts, initialNextCursor, currentUserId, mome
 
   const sorted = useMemo(() => {
     const filtered = filterAuthorId
-      ? posts.filter((p) => p.authorId === filterAuthorId)
+      ? posts.filter((p) => (p.authorId ?? FORMER_MEMBER_KEY) === filterAuthorId)
       : posts
     return sort === 'asc' ? filtered : [...filtered].reverse()
   }, [posts, sort, filterAuthorId])
@@ -167,9 +171,13 @@ export function PostsFeed({ initialPosts, initialNextCursor, currentUserId, mome
             >
               <Avatar className="size-4">
                 <AvatarImage src={a.photoUrl ?? undefined} />
-                <AvatarFallback className="text-[8px]">{a.firstName[0]}{a.lastName[0]}</AvatarFallback>
+                <AvatarFallback className="text-[8px]">
+                  {a.id === FORMER_MEMBER_KEY
+                    ? <UserRound className="size-3" aria-hidden />
+                    : <>{a.firstName[0]}{a.lastName[0]}</>}
+                </AvatarFallback>
               </Avatar>
-              {a.firstName}
+              {a.id === FORMER_MEMBER_KEY ? 'Former member' : a.firstName}
             </button>
           ))}
         </div>
@@ -196,7 +204,7 @@ export function PostsFeed({ initialPosts, initialNextCursor, currentUserId, mome
               key={post.id}
               post={post}
               canDelete={post.authorId === currentUserId || momentOwnerId === currentUserId || isEditor}
-              canEdit={post.authorId === currentUserId}
+              canEdit={post.authorId !== null && post.authorId === currentUserId}
             />
           ))}
         </div>

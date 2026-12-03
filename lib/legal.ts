@@ -8,5 +8,5 @@
  * table (see lib/legal-acceptance.ts) so we can tell who needs to re-accept
  * after a change, per Terms Section 11. Keep the two in sync.
  */
-export const TERMS_VERSION = '2026-07-02'
-export const PRIVACY_VERSION = '2026-07-02'
+export const TERMS_VERSION = '2026-12-03'
+export const PRIVACY_VERSION = '2026-12-03'

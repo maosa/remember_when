@@ -222,7 +222,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          invited_by: string
+          invited_by: string | null
           invited_email: string | null
           moment_id: string
           role: Database["public"]["Enums"]["moment_member_role"]
@@ -232,7 +232,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
-          invited_by: string
+          invited_by: string | null
           invited_email?: string | null
           moment_id: string
           role?: Database["public"]["Enums"]["moment_member_role"]
@@ -242,7 +242,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          invited_by?: string
+          invited_by?: string | null
           invited_email?: string | null
           moment_id?: string
           role?: Database["public"]["Enums"]["moment_member_role"]
@@ -276,7 +276,7 @@ export type Database = {
       moment_tags: {
         Row: {
           created_at: string
-          created_by: string
+          created_by: string | null
           id: string
           moment_id: string
           position: number
@@ -284,7 +284,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          created_by: string
+          created_by: string | null
           id?: string
           moment_id: string
           position?: number
@@ -292,7 +292,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           id?: string
           moment_id?: string
           position?: number
@@ -590,7 +590,7 @@ export type Database = {
       }
       posts: {
         Row: {
-          author_id: string
+          author_id: string | null
           content: string | null
           created_at: string
           edited_at: string | null
@@ -598,7 +598,7 @@ export type Database = {
           moment_id: string
         }
         Insert: {
-          author_id: string
+          author_id: string | null
           content?: string | null
           created_at?: string
           edited_at?: string | null
@@ -606,7 +606,7 @@ export type Database = {
           moment_id: string
         }
         Update: {
-          author_id?: string
+          author_id?: string | null
           content?: string | null
           created_at?: string
           edited_at?: string | null

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 2 July 2026**
+**Last updated: 3 December 2026**
 
 This Privacy Policy explains how Remember When ("we", "us", "our") collects, uses, and protects your personal data. Remember When is currently operated by Andreas Maos, an individual based in the United Kingdom, pending incorporation of a formal legal entity. It applies to everyone who uses the Service, wherever in the world you're located — Remember When is built for a global user base.
 
@@ -69,7 +69,11 @@ We continue to harden this over time (row-level security, storage access policie
 ## 6. Data retention and deletion
 
 - **Leaving a moment.** If you leave a moment (without deleting your account), you're asked whether to delete your posts from that moment or leave them for other members to see, and you decide.
-- **Deleting your account.** You can delete your account at any time from Account → Danger zone, by typing your username to confirm. Deletion is permanent and removes your profile (name, username, email, profile photo) and **every post you've authored anywhere on the Service**, including posts in moments owned by other people. Posts do not remain behind, attributed to you, once your account is deleted.
+- **Deleting your account.** You can delete your account at any time from Account → Danger zone, by typing your username to confirm. Deletion is permanent and removes your profile (name, username, email, profile photo), every moment you own (see below) and every post in those moments. If you've posted in moments owned by other people, you choose what happens to those posts:
+  - **Keep them:** they stay in those moments for the other members, shown as "Former member". They're no longer linked to you or your account in any way, so we can't later find them by who wrote them. The moment's owner or editors can still remove them. Bear in mind that a post's own text or photos may still identify you.
+  - **Delete them:** they're permanently removed, including their photos, videos and recordings.
+
+  Tags you added to moments owned by other people stay on those moments; they aren't linked to you.
 - **Moments you own.** If you own a moment that's shared with anyone else (i.e. it has at least one other member who has accepted membership), you cannot delete your account until you either transfer ownership of that moment to another member or delete the moment yourself — you'll be shown a list of the specific moments blocking deletion. This exists so that deleting your own account can never silently destroy content belonging to other people. Moments you own that nobody else has joined are deleted automatically along with your account.
 - Deletion is enforced at the database level (not just in the app), so once it completes it cannot be reversed by us or by you — there is no recovery window.
 

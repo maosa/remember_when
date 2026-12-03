@@ -14,7 +14,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
+import { KeepOrDeleteChoice } from '@/components/keep-or-delete-choice'
 import { leaveMoment, deleteMoment } from '../actions'
 
 // ─── Leave moment section (non-owners) ───────────────────────────────────────
@@ -65,42 +65,12 @@ export function LeaveSection({ momentId }: { momentId: string }) {
             <p className="text-sm text-rw-text-muted">
               You will lose access to this moment. What would you like to do with your posts?
             </p>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setDeletePosts(false)}
-                className={cn(
-                  'flex items-start rounded-lg border p-3 text-left transition-colors',
-                  !deletePosts
-                    ? 'border-rw-accent bg-rw-accent-subtle/30 text-rw-text-primary'
-                    : 'border-rw-border text-rw-text-muted hover:border-rw-accent hover:text-rw-text-primary'
-                )}
-              >
-                <div>
-                  <p className="text-sm font-medium">Keep my posts</p>
-                  <p className="text-xs text-rw-text-muted mt-0.5">
-                    Your posts remain visible to other members.
-                  </p>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeletePosts(true)}
-                className={cn(
-                  'flex items-start rounded-lg border p-3 text-left transition-colors',
-                  deletePosts
-                    ? 'border-rw-danger bg-rw-danger-subtle/30 text-rw-text-primary'
-                    : 'border-rw-border text-rw-text-muted hover:border-rw-danger hover:text-rw-text-primary'
-                )}
-              >
-                <div>
-                  <p className="text-sm font-medium">Delete my posts</p>
-                  <p className="text-xs text-rw-text-muted mt-0.5">
-                    All posts you wrote will be permanently removed.
-                  </p>
-                </div>
-              </button>
-            </div>
+            <KeepOrDeleteChoice
+              deleteSelected={deletePosts}
+              onChange={setDeletePosts}
+              keep={{ label: 'Keep my posts', description: 'Your posts remain visible to other members.' }}
+              remove={{ label: 'Delete my posts', description: 'All posts you wrote will be permanently removed.' }}
+            />
             {error && <p className="text-sm text-rw-danger">{error}</p>}
           </DialogBody>
           <DialogFooter>

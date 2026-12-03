@@ -255,7 +255,30 @@ export async function listOwnedSharedMoments(
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function deleteAccount(): Promise<{ error?: string } | void> {
+/**
+ * How many entries the user has written in moments they don't own. These are
+ * the entries the delete-account dialog asks about: keep them for the group, or
+ * delete them. (Entries in moments the user owns go with the moment.)
+ */
+export async function countEntriesInOthersMoments(userId: string): Promise<number> {
+  const admin = createAdminClient()
+  const { count } = await admin
+    .from('posts')
+    .select('id, moments!inner(owner_id)', { count: 'exact', head: true })
+    .eq('author_id', userId)
+    .neq('moments.owner_id', userId)
+  return count ?? 0
+}
+
+/**
+ * Permanently deletes the caller's account.
+ *
+ * keepEntries: entries the user wrote in moments they don't own are detached
+ * (author_id = null, shown as "Former member") instead of deleted, so other
+ * people's shared memories stay whole. Entries in moments the user owns are
+ * always deleted along with those moments.
+ */
+export async function deleteAccount(keepEntries: boolean): Promise<{ error?: string } | void> {
   const user = await requireUser()
   const supabase = await createClient()
 
@@ -272,25 +295,43 @@ export async function deleteAccount(): Promise<{ error?: string } | void> {
 
   const admin = createAdminClient()
 
-  // The users-row delete cascades to every post the user wrote and every moment
-  // they own, but Storage has no cascade. Note which folders are theirs now,
-  // while the rows still exist, and remove the files once the rows are gone.
-  const [{ data: myPosts }, { data: myMoments }] = await Promise.all([
-    admin.from('posts').select('id, moment_id').eq('author_id', user.id),
-    admin.from('moments').select('id').eq('owner_id', user.id),
-  ])
+  const { data: myMoments } = await admin.from('moments').select('id').eq('owner_id', user.id)
+  const ownedIds = (myMoments ?? []).map((m) => m.id)
+
+  if (keepEntries) {
+    let detach = admin.from('posts').update({ author_id: null }).eq('author_id', user.id)
+    if (ownedIds.length > 0) detach = detach.not('moment_id', 'in', `(${ownedIds.join(',')})`)
+    const { error } = await detach
+    if (error) return { error: 'Could not delete your account. Please try again.' }
+  }
+
+  // The users-row delete cascades to every post still attributed to the user
+  // and every moment they own, but Storage has no cascade. Note which folders
+  // are theirs now, while the rows still exist, and remove the files only once
+  // the rows are really gone.
+  const { data: myPosts } = await admin.from('posts').select('id, moment_id').eq('author_id', user.id)
 
   // Audit log before deletion so user_id is still valid
   await logAuditEvent(user.id, 'account_deleted')
 
-  await supabase.from('users').delete().eq('id', user.id)
-  await supabase.auth.signOut()
+  const { data: deleted, error: deleteError } = await admin
+    .from('users')
+    .delete()
+    .eq('id', user.id)
+    .select('id')
+  if (deleteError || !deleted || deleted.length === 0) {
+    console.error('[deleteAccount] users delete failed:', deleteError?.message)
+    return { error: 'Could not delete your account. Please try again or contact support.' }
+  }
 
-  await admin.auth.admin.deleteUser(user.id)
+  const { error: authError } = await admin.auth.admin.deleteUser(user.id)
+  if (authError) console.error('[deleteAccount] auth user delete failed:', authError.message)
+
+  await supabase.auth.signOut()
 
   await Promise.all([
     purgePostFiles(admin, myPosts ?? []),
-    ...(myMoments ?? []).map((m) => purgeMomentFiles(admin, m.id)),
+    ...ownedIds.map((id) => purgeMomentFiles(admin, id)),
     purgeAvatarFiles(admin, user.id),
   ])
 

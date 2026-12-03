@@ -2,7 +2,7 @@
 
 import React, { memo, useRef, useMemo, useState, useTransition } from 'react'
 import dynamic from 'next/dynamic'
-import { Pencil, Trash2, Mic, Play } from 'lucide-react'
+import { Pencil, Trash2, Mic, Play, UserRound } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -343,7 +343,9 @@ export const PostCard = memo(function PostCard({ post, canDelete, canEdit }: Pro
           <Avatar className="size-8 shrink-0">
             <AvatarImage src={currentPost.authorPhotoUrl ?? undefined} />
             <AvatarFallback className="text-xs">
-              {currentPost.authorFirstName[0]}{currentPost.authorLastName[0]}
+              {currentPost.authorId === null
+                ? <UserRound className="size-4" aria-hidden />
+                : <>{currentPost.authorFirstName[0]}{currentPost.authorLastName[0]}</>}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">

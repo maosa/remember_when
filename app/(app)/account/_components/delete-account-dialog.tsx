@@ -16,18 +16,23 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { KeepOrDeleteChoice } from '@/components/keep-or-delete-choice'
 import { deleteAccount } from '../actions'
 
 interface Props {
   username: string
   sharedMoments: { id: string; name: string }[]
+  /** Entries the user wrote in moments they don't own. */
+  entriesInOthersMoments: number
 }
 
-export function DeleteAccountDialog({ username, sharedMoments }: Props) {
+export function DeleteAccountDialog({ username, sharedMoments, entriesInOthersMoments }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Default: keep entries for the group (matches the leave-moment dialog).
+  const [deleteEntries, setDeleteEntries] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const isBlocked = sharedMoments.length > 0
@@ -53,7 +58,7 @@ export function DeleteAccountDialog({ username, sharedMoments }: Props) {
     }
     setError(null)
     startTransition(async () => {
-      const res = await deleteAccount()
+      const res = await deleteAccount(!deleteEntries)
       // On success deleteAccount() redirects and never returns. A returned
       // error means the guard tripped (e.g. state changed after page load).
       if (res?.error) setError(res.error)
@@ -66,6 +71,7 @@ export function DeleteAccountDialog({ username, sharedMoments }: Props) {
       if (!isOpen) {
         setConfirmation('')
         setError(null)
+        setDeleteEntries(false)
       }
     }}>
       <DialogTrigger render={<Button variant="destructive" />}>
@@ -115,9 +121,31 @@ export function DeleteAccountDialog({ username, sharedMoments }: Props) {
             </DialogHeader>
             <DialogBody>
               <p className="text-sm text-rw-text-muted">
-                This permanently deletes your account, any moments you own, and all posts you&rsquo;ve
-                made across the app. This cannot be undone.
+                This permanently deletes your account and any moments you own. This cannot be
+                undone.
               </p>
+              {entriesInOthersMoments > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm text-rw-text-muted">
+                    You have {entriesInOthersMoments}{' '}
+                    {entriesInOthersMoments === 1 ? 'entry' : 'entries'} in moments other people
+                    own. What should happen to {entriesInOthersMoments === 1 ? 'it' : 'them'}?
+                  </p>
+                  <KeepOrDeleteChoice
+                    deleteSelected={deleteEntries}
+                    onChange={setDeleteEntries}
+                    keep={{
+                      label: 'Keep my entries',
+                      description:
+                        'They stay in those moments for the other members, shown as “Former member” and no longer linked to you.',
+                    }}
+                    remove={{
+                      label: 'Delete my entries',
+                      description: 'They are permanently removed, including their photos.',
+                    }}
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="confirm-username">
                   Type <strong>{username}</strong> to confirm
