@@ -1,7 +1,8 @@
 'use client'
 
+import { useId } from 'react'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { MONTHS, YEARS, daysInMonth, type DateMode } from '@/lib/date-helpers'
 
@@ -13,6 +14,10 @@ import { MONTHS, YEARS, daysInMonth, type DateMode } from '@/lib/date-helpers'
  * whenever the surrounding fields change so an impossible date (e.g. Feb 29 in a
  * non-leap year) can never be produced. State lives in the parent; this
  * component is purely presentational + clamp logic.
+ *
+ * Day/Month/Year use native <select>s rather than the Base UI Select: Base UI
+ * maps options by position index, which drifted when the Day list changed
+ * length and committed the wrong value via keyboard/accessibility selection.
  */
 export interface MomentDatePickerProps {
   mode: DateMode
@@ -35,9 +40,14 @@ export function MomentDatePicker({
   setMonth,
   setDay,
 }: MomentDatePickerProps) {
+  const labelId = useId()
+  const dayCount = month
+    ? daysInMonth(MONTHS.indexOf(month) + 1, year ? parseInt(year) : undefined)
+    : 31
+
   return (
     <div className="space-y-1.5">
-      <Label>
+      <Label id={labelId}>
         Date <span className="text-rw-text-muted text-xs font-normal">(optional)</span>
       </Label>
       {/* Mode selector */}
@@ -66,33 +76,30 @@ export function MomentDatePicker({
         ))}
       </div>
 
-      <div className="flex gap-2">
-        {/* Day — dropdown 1–N where N = days in selected month/year */}
+      <div role="group" aria-labelledby={labelId} className="flex gap-2">
+        {/* Day — 1–N where N = days in selected month/year */}
         {mode === 'full' && (
-          <Select value={day} onValueChange={(d) => setDay(d === null ? '' : d)}>
-            <SelectTrigger className="w-20" style={{ height: '2.5rem' }}>
-              <SelectValue placeholder="Day" />
-            </SelectTrigger>
-            <SelectContent className="max-h-56" alignItemWithTrigger={false}>
-              {Array.from(
-                {
-                  length: month
-                    ? daysInMonth(MONTHS.indexOf(month) + 1, year ? parseInt(year) : undefined)
-                    : 31,
-                },
-                (_, i) => i + 1
-              ).map((d) => (
-                <SelectItem key={d} value={String(d)}>{d}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <NativeSelect
+            aria-label="Day"
+            placeholder="Day"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            wrapperClassName="w-20"
+            className="h-10"
+          >
+            {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={String(d)}>{d}</option>
+            ))}
+          </NativeSelect>
         )}
         {/* Month (month-year + full) */}
         {(mode === 'month-year' || mode === 'full') && (
-          <Select
+          <NativeSelect
+            aria-label="Month"
+            placeholder="Month"
             value={month}
-            onValueChange={(m) => {
-              const actual = m === null ? '' : m
+            onChange={(e) => {
+              const actual = e.target.value
               setMonth(actual)
               // Clamp day if it's now beyond the new month's max
               if (mode === 'full' && day && actual) {
@@ -100,22 +107,21 @@ export function MomentDatePicker({
                 if (parseInt(day) > max) setDay(String(max))
               }
             }}
+            wrapperClassName="flex-1"
+            className="h-10"
           >
-            <SelectTrigger className="flex-1" style={{ height: '2.5rem' }}>
-              <SelectValue placeholder="Month" />
-            </SelectTrigger>
-            <SelectContent className="max-h-56" alignItemWithTrigger={false}>
-              {MONTHS.map((m) => (
-                <SelectItem key={m} value={m}>{m}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {MONTHS.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+          </NativeSelect>
         )}
-        {/* Year — opens below trigger; scrolls selected year to centre of list on open */}
-        <Select
+        {/* Year */}
+        <NativeSelect
+          aria-label="Year"
+          placeholder="—"
           value={year}
-          onValueChange={(y) => {
-            const actual = y === null ? '' : y
+          onChange={(e) => {
+            const actual = e.target.value
             setYear(actual)
             // Clamp day if Feb 29 becomes invalid (non-leap year)
             if (mode === 'full' && day && month && actual) {
@@ -123,29 +129,13 @@ export function MomentDatePicker({
               if (parseInt(day) > max) setDay(String(max))
             }
           }}
-          onOpenChange={(open) => {
-            if (!open) return
-            // Double rAF: wait for portal paint, then scroll the selected item to the
-            // centre of the popup by setting scrollTop directly on the scroll container.
-            // Using scrollIntoView would propagate up the ancestor chain and scroll the
-            // page body, causing visible background jump on every open.
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-              const popup = document.querySelector('[data-slot="select-content"]') as HTMLElement | null
-              const selected = popup?.querySelector('[aria-selected="true"]') as HTMLElement | null
-              if (!popup || !selected) return
-              popup.scrollTop = selected.offsetTop - popup.clientHeight / 2 + selected.offsetHeight / 2
-            }))
-          }}
+          wrapperClassName={mode === 'year' ? 'w-28' : 'w-24'}
+          className="h-10"
         >
-          <SelectTrigger className={mode === 'year' ? 'w-28' : 'w-24'} style={{ height: '2.5rem' }}>
-            <SelectValue placeholder="—" />
-          </SelectTrigger>
-          <SelectContent className="max-h-56" alignItemWithTrigger={false}>
-            {YEARS.map((y) => (
-              <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {YEARS.map((y) => (
+            <option key={y} value={String(y)}>{y}</option>
+          ))}
+        </NativeSelect>
       </div>
     </div>
   )
